@@ -16,9 +16,22 @@ const isVercel = Boolean(process.env.VERCEL);
 
 app.set('trust proxy', 1);
 
+const allowedOrigins = [
+  'https://smart-local-business-tourism.vercel.app',
+  'http://localhost:3000',
+  process.env.APP_URL,
+  process.env.FRONTEND_URL,
+].filter((origin): origin is string => Boolean(origin));
+
 app.use(
   cors({
-    origin: process.env.APP_URL ? [process.env.APP_URL, 'http://localhost:3000'] : true,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     credentials: true,
   }),
 );

@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { eq } from 'drizzle-orm';
-import { adminAuth } from '../lib/firebase-admin.ts';
+import { supabaseAdmin } from '../lib/supabase-admin.ts';
 import { db } from '../db/index.ts';
 import { profiles } from '../db/schema.ts';
 
@@ -18,25 +18,36 @@ export interface AuthUserProfile {
 }
 
 export interface AuthRequest extends Request {
-  firebaseUser?: DecodedIdToken;
+  authUser?: SupabaseUser;
   profile?: AuthUserProfile;
 }
 
-function getDefaultRoleForEmail(email: string): string {
+function getDefaultRoleForEmail(email: string, metadataRole?: unknown): string {
   const adminAllowlist = (process.env.ADMIN_EMAILS || 'j11002179@gmail.com')
     .split(',')
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
-  return adminAllowlist.includes(email.toLowerCase()) ? 'admin' : 'tourist';
+  if (adminAllowlist.includes(email.toLowerCase())) {
+    return 'admin';
+  }
+  return metadataRole === 'business_owner' ? 'business_owner' : 'tourist';
 }
 
-export async function syncProfileFromToken(decoded: DecodedIdToken): Promise<AuthUserProfile> {
-  const email = decoded.email || `${decoded.uid}@user.local`;
-  const fullName = decoded.name || email.split('@')[0] || 'Traveler';
-  const avatarUrl = decoded.picture || null;
-  const defaultRole = getDefaultRoleForEmail(email);
+export async function syncProfileFromSupabaseUser(user: SupabaseUser): Promise<AuthUserProfile> {
+  const email = user.email || `${user.id}@user.local`;
+  const meta = user.user_metadata || {};
+  const fullName =
+    (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+    (typeof meta.name === 'string' && meta.name.trim()) ||
+    email.split('@')[0] ||
+    'Traveler';
+  const avatarUrl =
+    (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+    (typeof meta.picture === 'string' && meta.picture) ||
+    null;
+  const defaultRole = getDefaultRoleForEmail(email, meta.role);
 
-  const existing = await db.select().from(profiles).where(eq(profiles.uid, decoded.uid)).limit(1);
+  const existing = await db.select().from(profiles).where(eq(profiles.uid, user.id)).limit(1);
 
   if (existing.length > 0) {
     const current = existing[0];
@@ -44,7 +55,7 @@ export async function syncProfileFromToken(decoded: DecodedIdToken): Promise<Aut
       const updated = await db
         .update(profiles)
         .set({ role: 'admin', email, updatedAt: new Date() })
-        .where(eq(profiles.uid, decoded.uid))
+        .where(eq(profiles.uid, user.id))
         .returning();
       return updated[0];
     }
@@ -54,7 +65,7 @@ export async function syncProfileFromToken(decoded: DecodedIdToken): Promise<Aut
   const inserted = await db
     .insert(profiles)
     .values({
-      uid: decoded.uid,
+      uid: user.id,
       email,
       fullName,
       avatarUrl,
@@ -75,16 +86,18 @@ export async function syncProfileFromToken(decoded: DecodedIdToken): Promise<Aut
 
 export const optionalAuth = async (req: AuthRequest, _res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!authHeader || !authHeader.startsWith('Bearer ') || !supabaseAdmin) {
     return next();
   }
   const token = authHeader.split('Bearer ')[1];
   if (!token) return next();
 
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
-    req.firebaseUser = decoded;
-    req.profile = await syncProfileFromToken(decoded);
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (!error && data.user) {
+      req.authUser = data.user;
+      req.profile = await syncProfileFromSupabaseUser(data.user);
+    }
   } catch {
     // Non-blocking for optional auth endpoints
   }
@@ -92,16 +105,28 @@ export const optionalAuth = async (req: AuthRequest, _res: Response, next: NextF
 };
 
 export const requireAuth = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!supabaseAdmin) {
+    return res.status(500).json({ error: 'Authentication service is not configured on the server.' });
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Authentication required. Please sign in.' });
   }
 
   const token = authHeader.split('Bearer ')[1];
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required. Please sign in.' });
+  }
+
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
-    req.firebaseUser = decoded;
-    const userProfile = await syncProfileFromToken(decoded);
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data.user) {
+      return res.status(401).json({ error: 'Invalid or expired authentication session.' });
+    }
+
+    req.authUser = data.user;
+    const userProfile = await syncProfileFromSupabaseUser(data.user);
 
     if (!userProfile.isActive) {
       return res.status(403).json({ error: 'This account has been deactivated by an administrator.' });
