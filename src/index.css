@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-linen: #F7F5F0;
+    --surface-white: #FFFFFF;
+    --surface-stone: #EFECE4;
+    --forest-primary: #163829;
+    --forest-hover: #1E4D3B;
+    --timber-accent: #8C6239;
+    --ink-primary: #17211B;
+    --ink-muted: #526057;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-linen);
+    color: var(--ink-primary);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Fraunces', Georgia, serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-tabular {
+    font-family: 'IBM Plex Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Leaflet map container defaults */
+.leaflet-container {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  z-index: 10;
+}

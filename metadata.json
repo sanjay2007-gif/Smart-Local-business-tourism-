@@ -1,0 +1,6 @@
+{
+  "name": "Vanava — Smart Local Tourism Business Portal",
+  "description": "Connect with verified local homestays, mountain guides, artisans, heritage dining, and eco-retreats across India with live booking availability, interactive OpenStreetMap discovery, and multi-day itinerary planning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

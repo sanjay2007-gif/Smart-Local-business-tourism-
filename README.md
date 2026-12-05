@@ -1,142 +1,49 @@
-# Smart Local Tourism Business Portal (TerraLocal) 🌿🏔️
+# TourNest — Smart Local Tourism Business Portal
 
-A modern, responsive full-stack web application designed to connect tourists directly with local tourism businesses—including homestays, licensed tour guides, indigenous artisans, cultural kitchens, restaurants, and regional service providers.
-
-Built with a nature-inspired design (emerald green, deep forest, and cream) to champion community-first, sustainable travel with zero middleman commissions.
+A full-stack local tourism marketplace and itinerary platform connecting travelers directly with verified family-run homestays, mountain naturalists, artisan guilds, and regional kitchens across India.
 
 ---
 
-## 🌟 Key Highlights & Features
+## Feature Implementation Status
 
-1. **Destinations Explorer**: Discover regional havens (e.g. Munnar Tea Highlands, Jaipur Royal Heritage, Gokarna Coastal Sanctuary, Bandipur Wildlife Reserve) with highlights and best seasonal visiting windows.
-2. **Local Business Catalog & Multi-Filter**: Filter by category (`homestay`, `tour_guide`, `artisan`, `restaurant`, `cultural_activity`), destination, budget range, and minimum star rating.
-3. **Interactive OpenStreetMap with Leaflet**: Color-coded geographic pins with image preview popups, coordinates, and direct booking links.
-4. **Day-Wise Itinerary Planner**: Instant day-by-day scheduler connecting real local businesses into Morning, Afternoon, and Evening activities with estimated costs.
-5. **Smart Personalized Recommendations**: Matches user interests (`#trekking`, `#culinary`, `#handicrafts`, `#wildlife`) against business tags and scores relevance.
-6. **Location-Based Proximity Discovery (GPS)**: Uses the **Haversine formula** to calculate true great-circle distance in kilometers from browser GPS coordinates to local hosts.
-7. **Direct Booking Engine**: Dynamic pricing calculation based on guests/nights, generating unique readable booking IDs (e.g. `SLT-2026-XXXXX`).
-8. **5-Star Community Review System**: Automated Mongoose aggregation hooks recalculating average ratings and review counts upon submission.
-9. **Role-Based Dashboards**:
-   - **Tourist Dashboard**: My Bookings (with status and cancellation), Saved Favorites, My Saved Itineraries, and Profile & Interest management.
-   - **Business Owner Dashboard**: Listing creation & management, incoming booking approvals (Confirm / Decline / Complete), and earnings tracking.
-   - **Admin Central Console**: Platform analytics (Tourists, Owners, Verified Businesses, Platform Revenue), business verification toggles, and user management.
+### Implemented
+- **Authentication & Role-Based Access Control (RBAC)**: Google Sign-In via Firebase Authentication (`signInWithPopup`) with backend `firebase-admin` ID token verification and PostgreSQL profile synchronization (`tourist`, `business_owner`, `admin`).
+- **Editorial Homepage & Destination Discovery**: Curated India heritage and eco-retreat destinations (Coorg, Ladakh, Hampi, Wayanad, Spiti Valley), attractions, seasonal guidance, and region filtering.
+- **Search, Filtering & Leaflet OpenStreetMap Integration**: Keyword search, category/destination/budget/rating filters, sorting, and split-view interactive OpenStreetMap pins with directions links.
+- **Transactional Booking Engine**: Live date availability checks (`/api/availability`), server-side pricing calculation, and transactional double-booking overlap prevention (`Pending` -> `Confirmed` / `Rejected` / `Cancelled` / `Completed`).
+- **Eligibility-Gated Reviews**: Reviews restricted to `Completed` bookings with a database unique constraint (`reviews.booking_id`) preventing duplicates, plus host replies and review reporting.
+- **Rule-Based Smart Recommendations**: Personalized ranking weighted by user preferred region, saved favourites' categories, past booked destinations, and verified ratings.
+- **Multi-Day Travel Itinerary Planner**: Create trips, assign local businesses or custom stops across day columns, shift items between days, and persist to PostgreSQL.
+- **Role Dashboards**: Dedicated Tourist Dashboard, Business Owner Console (listings, services, availability date blocking, booking decisions, revenue summary), and Admin Console (business approvals, destinations, categories, users, reported reviews, cancellation anomaly monitor).
+- **Portable Supabase SQL Scripts**: Full DDL schema, RLS policies, and seed SQL provided in `/database/`.
+
+### Planned Enhancements (Architectural Boundaries Prepared)
+- **Email SMTP Dispatch**: Adapter hook ready in `src/server/services/notificationService.ts`.
+- **Payment Gateway / UPI Checkout**: `payments` ledger table wired; online gateway checkout adapter ready for configuration.
+- **ML Recommendation Ranking**: Replace/augment rule-based scoring inside `src/server/services/recommendationService.ts`.
+- **Multilingual Translation, NLP Chatbot & 360° Virtual Tours**: Planned future modules.
 
 ---
 
-## 🛠️ Technology Stack
+## REST API Reference
 
-| Layer | Technologies |
+| Group | Endpoints |
 | :--- | :--- |
-| **Frontend** | React 18, Vite, React Router v6, Context API |
-| **Styling** | Tailwind CSS (Custom emerald/forest theme), PostCSS |
-| **Maps** | Leaflet, React-Leaflet, OpenStreetMap tiles |
-| **Icons** | Lucide React |
-| **Backend** | Node.js, Express.js REST API |
-| **Database** | MongoDB, Mongoose ODM |
-| **Authentication** | JSON Web Tokens (JWT), bcryptjs password hashing |
-| **HTTP Client** | Axios (with token interceptors) |
+| Auth & Users | `GET /api/auth/me`, `PUT /api/users/profile`, `POST /api/users/become-owner` |
+| Destinations & Categories | `GET /api/destinations`, `GET /api/destinations/:slug`, `GET /api/categories` |
+| Businesses & Services | `GET /api/businesses`, `GET /api/businesses/:slugOrId`, `GET /api/businesses/owner/mine`, `POST /api/businesses`, `PUT /api/businesses/:id`, `POST /api/businesses/:id/images`, `POST /api/services`, `PUT /api/services/:id` |
+| Availability | `GET /api/availability`, `GET /api/availability/service/:serviceId`, `POST /api/availability/toggle` |
+| Bookings | `POST /api/bookings`, `GET /api/bookings/my`, `GET /api/bookings/owner`, `PATCH /api/bookings/:id/status` |
+| Reviews & Favourites | `POST /api/reviews`, `GET /api/reviews/my`, `POST /api/reviews/:id/reply`, `POST /api/reviews/:id/report`, `GET /api/favourites`, `POST /api/favourites/toggle` |
+| Itineraries & Notifications | `GET /api/itineraries`, `POST /api/itineraries`, `DELETE /api/itineraries/:id`, `POST /api/itineraries/:id/items`, `PUT /api/itineraries/:id/items/:itemId`, `DELETE /api/itineraries/:id/items/:itemId`, `GET /api/notifications`, `PATCH /api/notifications/read-all` |
+| Recommendations | `GET /api/recommendations` |
+| Admin (Role Guarded) | `GET /api/admin/overview`, `GET /api/admin/users`, `PATCH /api/admin/users/:uid`, `GET /api/admin/businesses`, `PATCH /api/admin/businesses/:id/approval`, `POST /api/admin/destinations`, `POST /api/admin/categories`, `GET /api/admin/bookings`, `PATCH /api/admin/reviews/:id/moderate` |
 
 ---
 
-## 📂 Project Architecture
+## Local Development & Verification
 
-```
-smart-local-tourism-portal/
-├── backend/
-│   ├── config/db.js                 # MongoDB connection logic
-│   ├── controllers/                 # REST controllers (auth, business, booking, etc.)
-│   ├── middleware/authMiddleware.js # JWT & role verification (tourist/owner/admin)
-│   ├── models/                      # 7 Mongoose Schemas (User, Business, Booking, etc.)
-│   ├── routes/                      # Express route endpoints
-│   ├── seed/seedData.js             # Realistic sample data script
-│   ├── .env.example                 # Environment configuration template
-│   ├── package.json
-│   └── server.js                    # Express app entry point
-│
-├── frontend/
-│   ├── src/
-│   │   ├── api/axiosClient.js       # Axios with JWT interceptors
-│   │   ├── components/
-│   │   │   ├── common/              # Navbar, Footer
-│   │   │   ├── cards/               # BusinessCard, DestinationCard
-│   │   │   ├── map/                 # Leaflet TourismMap
-│   │   │   └── forms/               # BookingModal, ReviewModal
-│   │   ├── context/                 # AuthContext, ToastContext
-│   │   ├── pages/                   # All 11 responsive portal pages
-│   │   ├── App.jsx                  # Main routing tree
-│   │   └── index.css                # Tailwind directives & custom styling
-│   ├── index.html
-│   ├── tailwind.config.js
-│   ├── vite.config.js
-│   └── package.json
-└── README.md
-```
-
----
-
-## 🚀 Quick Start Guide
-
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- [MongoDB](https://www.mongodb.com/) (Local Community Server or free MongoDB Atlas URI)
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/sanjay2007-gif/Smart-Local-business-tourism-.git
-cd Smart-Local-business-tourism-
-```
-
-### 2. Configure Backend
-```bash
-cd backend
-npm install
-cp .env.example .env
-```
-*(Optionally edit `MONGO_URI` in `.env` if using a custom MongoDB host or cloud Atlas URI).*
-
-### 3. Seed Realistic Tourism Data
-```bash
-npm run seed
-```
-
-### 4. Start the Application
-- **Start Backend**:
-  ```bash
-  npm run dev
-  # Server running on http://localhost:5000
-  ```
-
-- **Start Frontend** (in a separate terminal):
-  ```bash
-  cd ../frontend
-  npm install
-  npm run dev
-  # Vite app running on http://localhost:5173
-  ```
-
----
-
-## 🔑 Demo Credentials
-
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Tourist** | `tourist@example.com` | `Password@123` |
-| **Business Owner** | `owner@example.com` | `Password@123` |
-| **Platform Admin** | `admin@example.com` | `Password@123` |
-
-*(Fast-fill buttons are also available directly on the login screen for one-click testing).*
-
----
-
-## 🔮 Future Architecture Readiness
-The system is built modularly and structured for upcoming integrations:
-- **ML & NLP Recommendation Agent**: Content-based filtering and conversational chatbot assistant.
-- **Dynamic Pricing Engine**: High/low tourist season rate adjustments.
-- **UPI & Payment Gateways**: Seamless local merchant payouts.
-- **AR/VR Virtual Preview**: 360° tours of homestays and heritage monuments.
-- **Blockchain Verification**: Immutable tamper-proof reviews.
-
----
-
-## 📄 License
-ISC License © 2026 Smart Local Tourism Business Portal.
+1. **Install dependencies**: `npm install`
+2. **Database Schema**: Managed via Drizzle ORM (`src/db/schema.ts`) against Cloud SQL PostgreSQL (`SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`). For standalone Supabase deployments, run `/database/schema.sql`, `/database/policies.sql`, and `/database/seed.sql` in the Supabase SQL Editor.
+3. **Run development server**: `npm run dev` (starts Express + Vite middleware on port 3000)
+4. **Type-check & Build**: `npm run lint` and `npm run build`
