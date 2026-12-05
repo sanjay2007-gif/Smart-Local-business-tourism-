@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { api, setAuthTokenProvider, extractApiError } from '../services/api';
 import { UserProfile } from '../types/tourism';
+import { AuthModal, type AuthModalMode } from '../components/AuthModal';
 
 interface SignUpPayload {
   email: string;
@@ -17,6 +18,7 @@ interface AuthContextValue {
   loading: boolean;
   authError: string | null;
   favouriteIds: Set<number>;
+  openAuthModal: (mode?: AuthModalMode) => void;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (payload: SignUpPayload) => Promise<boolean>;
@@ -36,6 +38,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [favouriteIds, setFavouriteIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<AuthModalMode>('signin');
+
+  const openAuthModal = useCallback((mode: AuthModalMode = 'signin') => {
+    setAuthError(null);
+    setModalMode(mode);
+    setModalOpen(true);
+  }, []);
 
   const fetchBackendSession = useCallback(async (user: User | null, accessToken?: string | null) => {
     if (!user) {
@@ -85,8 +95,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!mounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setModalMode('reset');
+        setModalOpen(true);
+      }
       setAuthUser(session?.user ?? null);
       await fetchBackendSession(session?.user ?? null, session?.access_token ?? null);
       if (mounted) setLoading(false);
@@ -98,35 +112,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [fetchBackendSession]);
 
+  // Kept as alias so all existing "Sign In" buttons open the email/password modal
   const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-      },
-    });
-    if (error) {
-      setAuthError(error.message || 'Sign-in failed.');
-    }
-  }, []);
+    openAuthModal('signin');
+  }, [openAuthModal]);
 
-  const signInWithEmail = useCallback(
-    async (email: string, password: string): Promise<boolean> => {
+  const handleModalSignIn = useCallback(
+    async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
       setAuthError(null);
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
-        setAuthError(error.message || 'Invalid email or password.');
-        return false;
+        const msg = error.message || 'Invalid email or password.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
       }
       await fetchBackendSession(data.user, data.session?.access_token ?? null);
-      return true;
+      return { ok: true };
     },
     [fetchBackendSession],
   );
 
-  const signUpWithEmail = useCallback(
-    async ({ email, password, fullName, role = 'tourist' }: SignUpPayload): Promise<boolean> => {
+  const handleModalSignUp = useCallback(
+    async ({
+      email,
+      password,
+      fullName,
+      role = 'tourist',
+    }: {
+      email: string;
+      password: string;
+      fullName: string;
+      role: 'tourist' | 'business_owner';
+    }): Promise<{ ok: boolean; message?: string; error?: string }> => {
       setAuthError(null);
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -137,38 +154,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
       });
       if (error) {
-        setAuthError(error.message || 'Unable to register account.');
-        return false;
+        const msg = error.message || 'Unable to register account.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
       }
       if (data.session && data.user) {
         await fetchBackendSession(data.user, data.session.access_token);
+        return { ok: true };
       }
-      return true;
+      return {
+        ok: true,
+        message: 'Account created! Please check your email to confirm your address, then sign in.',
+      };
     },
     [fetchBackendSession],
   );
 
-  const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
-    setAuthError(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: typeof window !== 'undefined' ? `${window.location.origin}/tourist-dashboard` : undefined,
-    });
-    if (error) {
-      setAuthError(error.message || 'Unable to send password reset email.');
-      return false;
-    }
-    return true;
-  }, []);
+  const handleModalForgot = useCallback(
+    async (email: string): Promise<{ ok: boolean; message?: string; error?: string }> => {
+      setAuthError(null);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: typeof window !== 'undefined' ? `${window.location.origin}/tourist-dashboard` : undefined,
+      });
+      if (error) {
+        const msg = error.message || 'Unable to send password reset email.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
+      }
+      return { ok: true, message: 'Password reset link sent. Please check your inbox.' };
+    },
+    [],
+  );
 
-  const updatePassword = useCallback(async (newPassword: string): Promise<boolean> => {
-    setAuthError(null);
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) {
-      setAuthError(error.message || 'Unable to update password.');
-      return false;
-    }
-    return true;
-  }, []);
+  const handleModalReset = useCallback(
+    async (newPassword: string): Promise<{ ok: boolean; message?: string; error?: string }> => {
+      setAuthError(null);
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        const msg = error.message || 'Unable to update password.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
+      }
+      return { ok: true, message: 'Password updated successfully.' };
+    },
+    [],
+  );
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      const res = await handleModalSignIn(email, password);
+      return res.ok;
+    },
+    [handleModalSignIn],
+  );
+
+  const signUpWithEmail = useCallback(
+    async (payload: SignUpPayload): Promise<boolean> => {
+      const res = await handleModalSignUp({
+        ...payload,
+        role: payload.role ?? 'tourist',
+      });
+      return res.ok;
+    },
+    [handleModalSignUp],
+  );
+
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<boolean> => {
+      const res = await handleModalForgot(email);
+      return res.ok;
+    },
+    [handleModalForgot],
+  );
+
+  const updatePassword = useCallback(
+    async (newPassword: string): Promise<boolean> => {
+      const res = await handleModalReset(newPassword);
+      return res.ok;
+    },
+    [handleModalReset],
+  );
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
@@ -186,7 +251,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (businessId: number): Promise<boolean> => {
       const { data } = await supabase.auth.getSession();
       if (!data.session?.user) {
-        await signInWithGoogle();
+        openAuthModal('signin');
         return false;
       }
       const res = await api.post('/favourites/toggle', { businessId });
@@ -199,7 +264,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       return favourited;
     },
-    [signInWithGoogle],
+    [openAuthModal],
   );
 
   return (
@@ -210,6 +275,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         authError,
         favouriteIds,
+        openAuthModal,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
@@ -222,6 +288,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }}
     >
       {children}
+      <AuthModal
+        isOpen={modalOpen}
+        initialMode={modalMode}
+        onClose={() => setModalOpen(false)}
+        onSignIn={handleModalSignIn}
+        onSignUp={handleModalSignUp}
+        onForgotPassword={handleModalForgot}
+        onResetPassword={handleModalReset}
+      />
     </AuthContext.Provider>
   );
 };
