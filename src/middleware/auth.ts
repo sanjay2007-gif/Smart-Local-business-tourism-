@@ -22,11 +22,22 @@ export interface AuthRequest extends Request {
   profile?: AuthUserProfile;
 }
 
-function getDefaultRoleForEmail(email: string, metadataRole?: unknown): string {
-  const adminAllowlist = (process.env.ADMIN_EMAILS || 'j11002179@gmail.com')
+function getAdminAllowlist(): string[] {
+  const combined = [
+    process.env.ADMIN_EMAILS || 'j11002179@gmail.com',
+    process.env.ADMIN_2_EMAIL || '',
+    process.env.ADMIN_3_EMAIL || '',
+  ]
+    .join(',')
     .split(',')
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
+
+  return Array.from(new Set(combined));
+}
+
+function getDefaultRoleForEmail(email: string, metadataRole?: unknown): string {
+  const adminAllowlist = getAdminAllowlist();
   if (adminAllowlist.includes(email.toLowerCase())) {
     return 'admin';
   }

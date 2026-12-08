@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export type AuthModalMode = 'signin' | 'signup' | 'forgot' | 'reset';
+export type AuthModalMode = 'signin' | 'signup' | 'forgot' | 'reset' | 'otp' | 'admin';
 
 interface AuthModalProps {
   isOpen: boolean;
   initialMode?: AuthModalMode;
   onClose: () => void;
   onSignIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  onAdminSignIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  onSendMagicLink: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onSignUp: (payload: {
     email: string;
     password: string;
@@ -23,6 +25,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode = 'signin',
   onClose,
   onSignIn,
+  onAdminSignIn,
+  onSendMagicLink,
   onSignUp,
   onForgotPassword,
   onResetPassword,
@@ -65,6 +69,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           onClose();
         } else {
           setError(res.error || 'Invalid email or password.');
+        }
+      } else if (mode === 'admin') {
+        const res = await onAdminSignIn(email.trim(), password);
+        if (res.ok) {
+          onClose();
+        } else {
+          setError(res.error || 'Administrator verification failed.');
+        }
+      } else if (mode === 'otp') {
+        const res = await onSendMagicLink(email.trim());
+        if (res.ok) {
+          setInfo(res.message || 'One-time admin sign-in link sent to your email.');
+        } else {
+          setError(res.error || 'Unable to send one-time sign-in link.');
         }
       } else if (mode === 'signup') {
         if (!fullName.trim()) {
@@ -120,6 +138,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const titleMap: Record<AuthModalMode, string> = {
     signin: 'Sign in to TourNest',
+    admin: 'Verified Admin Login',
+    otp: 'Admin Magic Link Login',
     signup: 'Create your TourNest account',
     forgot: 'Reset your password',
     reset: 'Set a new password',
@@ -140,6 +160,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </h3>
             <p className="text-xs text-[#526057] mt-1">
               {mode === 'signin' && 'Access your trips, bookings, and saved local stays.'}
+              {mode === 'admin' && 'Sign in with an authorized administrator email and password.'}
+              {mode === 'otp' && 'Receive a secure one-time sign-in link at your admin email.'}
               {mode === 'signup' && 'Join as a traveler or list your local homestay or service.'}
               {mode === 'forgot' && 'Enter your email and we will send a password reset link.'}
               {mode === 'reset' && 'Choose a new password for your account.'}
@@ -209,13 +231,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {mode !== 'forgot' && (
+          {mode !== 'forgot' && mode !== 'otp' && (
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-medium text-[#17211B]">
                   {mode === 'reset' ? 'New Password' : 'Password'}
                 </label>
-                {mode === 'signin' && (
+                {(mode === 'signin' || mode === 'admin') && (
                   <button
                     type="button"
                     onClick={() => switchMode('forgot')}
@@ -246,11 +268,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               ? 'Please wait...'
               : mode === 'signin'
                 ? 'Sign In'
-                : mode === 'signup'
-                  ? 'Create Account'
-                  : mode === 'forgot'
-                    ? 'Send Reset Link'
-                    : 'Update Password'}
+                : mode === 'admin'
+                  ? 'Verify & Sign In as Admin'
+                  : mode === 'otp'
+                    ? 'Send One-Time Login Link'
+                    : mode === 'signup'
+                      ? 'Create Account'
+                      : mode === 'forgot'
+                        ? 'Send Reset Link'
+                        : 'Update Password'}
           </button>
         </form>
 
@@ -279,7 +305,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             </span>
           )}
-          {(mode === 'forgot' || mode === 'reset') && (
+          {(mode === 'forgot' || mode === 'reset' || mode === 'otp' || mode === 'admin') && (
             <button
               type="button"
               onClick={() => switchMode('signin')}

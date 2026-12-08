@@ -16,7 +16,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorMessage } from '../components/ErrorMessage';
 
 export const AdminDashboardPage: React.FC = () => {
-  const { profile, loading: authLoading, signInWithGoogle } = useAuth();
+  const { profile, loading: authLoading, openAuthModal } = useAuth();
   const [tab, setTab] = useState('overview');
   const [overview, setOverview] = useState<any>(null);
   const [businesses, setBusinesses] = useState<any[]>([]);
@@ -144,13 +144,74 @@ export const AdminDashboardPage: React.FC = () => {
 
   if (!profile) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16">
-        <EmptyState
-          title="Administrator Sign-In Required"
-          description="Sign in with an authorized administrator account to moderate listings and platform activity."
-          actionLabel="Sign In with Google"
-          onAction={signInWithGoogle}
-        />
+      <div className="max-w-4xl mx-auto px-4 py-16">
+        <div className="text-center mb-8">
+          <h1 className="font-display text-3xl font-semibold text-[#17211B]">
+            Administrator Sign-In
+          </h1>
+          <p className="text-sm text-[#526057] mt-2">
+            Choose one of the three secure administrator login options to access the platform console.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="bg-white border border-stone-200 rounded-xl p-6 flex flex-col justify-between">
+            <div>
+              <span className="inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-[#EFECE4] text-[#163829] mb-3">
+                Option 1
+              </span>
+              <h2 className="text-lg font-semibold text-[#17211B]">Primary Admin Login</h2>
+              <p className="text-sm text-[#526057] mt-1.5 leading-relaxed">
+                Standard email and password sign-in for your primary administrator account.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openAuthModal('signin')}
+              className="mt-6 w-full px-4 py-2.5 text-sm font-medium text-white bg-[#163829] hover:bg-[#1E4D3B] rounded-lg transition-colors"
+            >
+              Sign In (Email & Password)
+            </button>
+          </div>
+
+          <div className="bg-white border border-stone-200 rounded-xl p-6 flex flex-col justify-between">
+            <div>
+              <span className="inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-[#EFECE4] text-[#163829] mb-3">
+                Option 2
+              </span>
+              <h2 className="text-lg font-semibold text-[#17211B]">Admin Magic Link</h2>
+              <p className="text-sm text-[#526057] mt-1.5 leading-relaxed">
+                Passwordless one-time login link sent directly to an authorized admin email.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openAuthModal('otp')}
+              className="mt-6 w-full px-4 py-2.5 text-sm font-medium text-[#17211B] bg-[#EFECE4] hover:bg-stone-300/60 rounded-lg transition-colors"
+            >
+              Sign In via Magic Link
+            </button>
+          </div>
+
+          <div className="bg-white border border-stone-200 rounded-xl p-6 flex flex-col justify-between">
+            <div>
+              <span className="inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-[#EFECE4] text-[#163829] mb-3">
+                Option 3
+              </span>
+              <h2 className="text-lg font-semibold text-[#17211B]">Verified Admin Portal</h2>
+              <p className="text-sm text-[#526057] mt-1.5 leading-relaxed">
+                Dedicated credential verification that strictly enforces administrator role access.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openAuthModal('admin')}
+              className="mt-6 w-full px-4 py-2.5 text-sm font-medium text-white bg-[#163829] hover:bg-[#1E4D3B] rounded-lg transition-colors"
+            >
+              Verify Admin Credentials
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

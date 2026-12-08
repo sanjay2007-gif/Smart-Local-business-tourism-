@@ -132,6 +132,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [fetchBackendSession],
   );
 
+  const handleModalAdminSignIn = useCallback(
+    async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+      setAuthError(null);
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        const msg = error.message || 'Invalid administrator credentials.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
+      }
+
+      const token = data.session?.access_token;
+      if (!token) {
+        await supabase.auth.signOut();
+        return { ok: false, error: 'Unable to verify administrator session.' };
+      }
+
+      try {
+        const meRes = await api.get('/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+        const verifiedProfile = meRes.data?.profile as UserProfile | undefined;
+        if (!verifiedProfile || verifiedProfile.role !== 'admin') {
+          await supabase.auth.signOut();
+          setAuthUser(null);
+          setProfile(null);
+          setFavouriteIds(new Set());
+          return { ok: false, error: 'Access denied. This account does not have administrator privileges.' };
+        }
+        await fetchBackendSession(data.user, token);
+        return { ok: true };
+      } catch (err) {
+        await supabase.auth.signOut();
+        return { ok: false, error: extractApiError(err, 'Administrator verification failed.') };
+      }
+    },
+    [fetchBackendSession],
+  );
+
+  const handleModalMagicLink = useCallback(
+    async (email: string): Promise<{ ok: boolean; message?: string; error?: string }> => {
+      setAuthError(null);
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/admin` : undefined,
+        },
+      });
+      if (error) {
+        const msg = error.message || 'Unable to send one-time admin login link.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
+      }
+      return {
+        ok: true,
+        message: 'One-time admin sign-in link sent. Check your inbox and open the link to access the Admin Console.',
+      };
+    },
+    [],
+  );
+
   const handleModalSignUp = useCallback(
     async ({
       email,
@@ -293,6 +352,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         initialMode={modalMode}
         onClose={() => setModalOpen(false)}
         onSignIn={handleModalSignIn}
+        onAdminSignIn={handleModalAdminSignIn}
+        onSendMagicLink={handleModalMagicLink}
         onSignUp={handleModalSignUp}
         onForgotPassword={handleModalForgot}
         onResetPassword={handleModalReset}
